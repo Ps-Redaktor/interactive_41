@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sort into Piles · Allergy/Burn vs Lifting</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #f4f6f9;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 5px;
+      overflow-x: hidden;
+    }
+
+    .game-container {
+      max-width: 900px;
+      width: 100%;
+      padding: 5px 10px 10px;
+    }
+
+    h2 {
+      font-weight: 600;
+      font-size: 1.4rem;
+      color: #0b1e33;
+      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+    }
+
+    .description {
+      font-size: 0.85rem;
+      color: #475569;
+      margin-bottom: 12px;
+    }
+
+    .items-pool {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: #e2e8f0;
+      padding: 12px;
+      border-radius: 16px;
+      margin-bottom: 18px;
+      min-height: 70px;
+      justify-content: center;
+    }
+
+    .item {
+      background: #ffffff;
+      padding: 8px 14px;
+      border-radius: 40px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: grab;
+      border: 1.5px solid #cbd5e1;
+      user-select: none;
+      transition: transform 0.2s, opacity 0.2s, box-shadow 0.1s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .item.selected {
+      border-color: #3b82f6;
+      background: #eff6ff;
+      transform: scale(1.02);
+      box-shadow: 0 2px 8px rgba(59,130,246,0.2);
+    }
+
+    .item.dragging {
+      opacity: 0.4;
+      cursor: grabbing;
+    }
+
+    .piles-container {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .pile {
+      flex: 1;
+      background: #ffffff;
+      border: 2px dashed #cbd5e1;
+      border-radius: 20px;
+      padding: 12px;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: background 0.2s, border-color 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+
+    .pile.drag-over {
+      border-color: #3b82f6;
+      background: #f0f7ff;
+    }
+
+    .pile h3 {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #334155;
+      margin-bottom: 10px;
+      text-align: center;
+      pointer-events: none;
+      letter-spacing: 0.3px;
+    }
+
+    .item.correct {
+      border-color: #10b981 !important;
+      background: #ecfdf5 !important;
+      color: #065f46;
+    }
+
+    .item.wrong {
+      border-color: #ef4444 !important;
+      background: #fef2f2 !important;
+      color: #991b1b;
+    }
+
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      min-height: 44px;
+      margin-top: 6px;
+    }
+
+    .btn {
+      background: #0b1e33;
+      border: none;
+      padding: 8px 24px;
+      border-radius: 60px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #ffffff;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+
+    .btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .btn:hover {
+      background: #1e293b;
+      transform: translateY(-1px);
+    }
+
+    @media (max-width: 700px) {
+      .piles-container {
+        flex-direction: column;
+        gap: 12px;
+      }
+      .pile {
+        min-height: 140px;
+      }
+      .item {
+        font-size: 0.8rem;
+        padding: 6px 12px;
+      }
+      h2 {
+        font-size: 1.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="game-container">
+  <h2 id="gameTitle">Sort into Piles</h2>
+  <p class="description">Drag each mistake to the correct consequence.</p>
+
+  <div class="items-pool" id="itemsPool"></div>
+
+  <div class="piles-container">
+    <div class="pile" id="pileAllergy" data-pile="allergy">
+      <h3>⚠️ Cause of Allergy / Burn</h3>
+    </div>
+    <div class="pile" id="pileLifting" data-pile="lifting">
+      <h3>🔄 Cause of Lifting</h3>
+    </div>
+  </div>
+
+  <div class="action-bar">
+    <button class="btn" id="checkBtn">Check answers</button>
+    <button class="btn" id="resetBtn">Play again</button>
+  </div>
+</div>
+
+<script>
+(function() {
+  const ITEMS_DATA = [
+    { id: "item1", text: "The color was applied thickly and didn't cure inside (wrinkled).", correctPile: "allergy" },
+    { id: "item2", text: "The polish flooded the lateral fold and cured on the skin.", correctPile: "lifting" },
+    { id: "item3", text: "The polish was applied deep and flush against the cuticle without a micro-gap.", correctPile: "lifting" },
+    { id: "item4", text: "The curing time in the lamp was cut to 20 seconds to save time.", correctPile: "allergy" }
+  ];
+
+  const poolDiv = document.getElementById('itemsPool');
+  let pileAllergy = document.getElementById('pileAllergy');
+  let pileLifting = document.getElementById('pileLifting');
+  const checkBtn = document.getElementById('checkBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const titleEl = document.getElementById('gameTitle');
+
+  let selectedItem = null;
+
+  function initGame() {
+    poolDiv.innerHTML = '';
+    pileAllergy.innerHTML = '<h3>⚠️ Cause of Allergy / Burn</h3>';
+    pileLifting.innerHTML = '<h3>🔄 Cause of Lifting</h3>';
+    
+    document.querySelectorAll('.pile').forEach(p => p.classList.remove('drag-over'));
+    selectedItem = null;
+    
+    checkBtn.classList.remove('visible');
+    resetBtn.classList.remove('visible');
+    titleEl.textContent = "Sort into Piles";
+    titleEl.style.color = "";
+    
+    const shuffled = [...ITEMS_DATA].sort(() => Math.random() - 0.5);
+    shuffled.forEach(item => {
+      const el = createItemElement(item);
+      poolDiv.appendChild(el);
+    });
+  }
+
+  function createItemElement(itemData) {
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.textContent = itemData.text;
+    div.setAttribute('data-id', itemData.id);
+    div.setAttribute('data-correct', itemData.correctPile);
+    div.setAttribute('draggable', 'true');
+    
+    div.addEventListener('dragstart', handleDragStart);
+    div.addEventListener('dragend', handleDragEnd);
+    div.addEventListener('click', handleItemClick);
+    
+    return div;
+  }
+  
+  function handleDragStart(e) {
+    this.classList.add('dragging');
+    e.dataTransfer.setData('text/plain', this.getAttribute('data-id'));
+    e.dataTransfer.effectAllowed = 'move';
+  }
+  
+  function handleDragEnd(e) {
+    this.classList.remove('dragging');
+  }
+  
+  function allowDrop(e) {
+    e.preventDefault();
+  }
+  
+  function handleDragOver(e) {
+    e.preventDefault();
+    const pile = e.currentTarget.closest('.pile');
+    if (pile) pile.classList.add('drag-over');
+  }
+  
+  function handleDragLeave(e) {
+    const pile = e.currentTarget.closest('.pile');
+    if (pile) pile.classList.remove('drag-over');
+  }
+  
+  function handleDrop(e, targetPile) {
+    e.preventDefault();
+    targetPile.classList.remove('drag-over');
+    
+    const draggedId = e.dataTransfer.getData('text/plain');
+    const draggedElement = document.querySelector(`.item[data-id="${draggedId}"]`);
+    if (!draggedElement) return;
+    
+    targetPile.appendChild(draggedElement);
+    updateCheckButtonVisibility();
+  }
+  
+  function handleItemClick(e) {
+    e.stopPropagation();
+    if (resetBtn.classList.contains('visible')) return;
+    document.querySelectorAll('.item').forEach(i => i.classList.remove('selected'));
+    this.classList.add('selected');
+    selectedItem = this;
+  }
+  
+  function onPileClick(pileElement) {
+    if (!selectedItem) return;
+    if (resetBtn.classList.contains('visible')) return;
+    
+    pileElement.appendChild(selectedItem);
+    selectedItem.classList.remove('selected');
+    selectedItem = null;
+    updateCheckButtonVisibility();
+  }
+  
+  function updateCheckButtonVisibility() {
+    const itemsInPool = document.querySelectorAll('#itemsPool .item').length;
+    if (itemsInPool === 0) {
+      checkBtn.classList.add('visible');
+    } else {
+      checkBtn.classList.remove('visible');
+    }
+  }
+  
+  function checkAnswers() {
+    const allItems = document.querySelectorAll('.item');
+    let allCorrect = true;
+    
+    allItems.forEach(item => {
+      const correctPile = item.getAttribute('data-correct');
+      let currentPile = null;
+      if (pileAllergy.contains(item)) currentPile = 'allergy';
+      else if (pileLifting.contains(item)) currentPile = 'lifting';
+      
+      if (currentPile === correctPile) {
+        item.classList.add('correct');
+        item.classList.remove('wrong');
+      } else {
+        item.classList.add('wrong');
+        item.classList.remove('correct');
+        allCorrect = false;
+      }
+    });
+    
+    checkBtn.classList.remove('visible');
+    resetBtn.classList.add('visible');
+    
+    if (allCorrect) {
+      titleEl.textContent = "✨ Perfect! Safe practice. ✨";
+      titleEl.style.color = "#10b981";
+    } else {
+      titleEl.textContent = "❌ Some mistakes are misplaced. Try again!";
+      titleEl.style.color = "#ef4444";
+    }
+    
+    document.querySelectorAll('.item').forEach(i => {
+      i.setAttribute('draggable', 'false');
+      i.style.cursor = 'default';
+      i.removeEventListener('click', handleItemClick);
+    });
+  }
+  
+  function attachPileEvents(pileElement) {
+    pileElement.addEventListener('dragover', allowDrop);
+    pileElement.addEventListener('dragover', handleDragOver);
+    pileElement.addEventListener('dragleave', handleDragLeave);
+    pileElement.addEventListener('drop', (e) => handleDrop(e, pileElement));
+    pileElement.addEventListener('click', () => onPileClick(pileElement));
+  }
+  
+  function resetGame() {
+    const container = document.querySelector('.piles-container');
+    const newAllergyDiv = document.createElement('div');
+    const newLiftingDiv = document.createElement('div');
+    newAllergyDiv.className = 'pile';
+    newAllergyDiv.id = 'pileAllergy';
+    newAllergyDiv.setAttribute('data-pile', 'allergy');
+    newAllergyDiv.innerHTML = '<h3>⚠️ Cause of Allergy / Burn</h3>';
+    newLiftingDiv.className = 'pile';
+    newLiftingDiv.id = 'pileLifting';
+    newLiftingDiv.setAttribute('data-pile', 'lifting');
+    newLiftingDiv.innerHTML = '<h3>🔄 Cause of Lifting</h3>';
+    
+    pileAllergy.replaceWith(newAllergyDiv);
+    pileLifting.replaceWith(newLiftingDiv);
+    
+    pileAllergy = newAllergyDiv;
+    pileLifting = newLiftingDiv;
+    
+    initGame();
+    attachPileEvents(pileAllergy);
+    attachPileEvents(pileLifting);
+  }
+  
+  checkBtn.addEventListener('click', () => {
+    if (document.querySelectorAll('#itemsPool .item').length === 0) {
+      checkAnswers();
+    }
+  });
+  
+  resetBtn.addEventListener('click', resetGame);
+  
+  initGame();
+  attachPileEvents(pileAllergy);
+  attachPileEvents(pileLifting);
+})();
+</script>
+</body>
+</html>
